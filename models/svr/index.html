@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Support Vector Regression (SVR) — ML Zoo</title>
+    <meta name="description" content="Interactive deep-dive into Support Vector Regression with epsilon-tube visualization and support vector highlighting.">
+
+    <style>
+        :root {
+            --bg-primary:#0d1117;--bg-secondary:#161b22;--bg-card:#1c2128;
+            --bg-card-hover:#272d36;--bg-input:#21262d;
+            --text-primary:#e6edf3;--text-secondary:#8b949e;--text-muted:#6e7681;
+            --text-link:#58a6ff;--border-default:#30363d;--border-muted:#21262d;
+            --radius-sm:6px;--radius-md:10px;--transition:.2s ease;
+        }
+        :root[data-theme="light"] {
+            --bg-primary:#ffffff;--bg-secondary:#f6f8fa;--bg-card:#ffffff;
+            --bg-card-hover:#f3f4f6;--bg-input:#f6f8fa;
+            --text-primary:#1f2328;--text-secondary:#656d76;--text-muted:#8b949e;
+            --text-link:#0969da;--border-default:#d0d7de;--border-muted:#d8dee4;
+        }
+        *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+        body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+             color:var(--text-primary);background:var(--bg-primary);-webkit-font-smoothing:antialiased;
+             line-height:1.6}
+    </style>
+    <link rel="stylesheet" href="../../css/model.css">
+
+    <!-- KaTeX -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+    <!-- D3.js -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+    <div class="model-page">
+
+        <!-- Navigation -->
+        <nav class="model-nav">
+            <a href="../../../../" class="model-nav__back">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M19 12H5M12 19l-7-7 7-7"/>
+                </svg>
+                Back to ML Zoo
+            </a>
+        </nav>
+
+        <!-- Hero -->
+        <section class="model-hero">
+            <h1 class="model-hero__title">Support Vector Regression</h1>
+            <div class="model-hero__meta">
+                <span class="model-hero__badge" style="background:#f0883e;color:#fff">Regression</span>
+                <span class="model-hero__badge" style="background:rgba(240,136,62,.15);color:#f0883e">Kernel</span>
+                <span class="model-hero__year">Est. 1997</span>
+            </div>
+            <p class="model-hero__desc">
+                Fits a tube of width &epsilon; around the data, penalizing only predictions that fall
+                outside the tube. Uses support vectors and the kernel trick to capture nonlinear relationships.
+            </p>
+        </section>
+
+        <!-- Interactive Diagram -->
+        <div class="model-diagram">
+            <div class="model-diagram__controls">
+                <button class="model-diagram__btn" id="btn-toggle-sv">Show Support Vectors</button>
+                <button class="model-diagram__btn" id="btn-toggle-residuals">Show Residuals</button>
+                <button class="model-diagram__btn" onclick="MLZoo.diagram.resetZoom()">Reset View</button>
+            </div>
+            <div id="diagram-container"></div>
+            <div id="diagram-stats" style="padding:8px 0 0;font-size:.78rem;color:var(--text-muted)"></div>
+        </div>
+
+        <!-- Sliders -->
+        <div class="model-slider" id="slider-epsilon">
+            <span class="model-slider__label">&epsilon; (epsilon):</span>
+            <input type="range" class="model-slider__input" min="0.05" max="1.5" step="0.05" value="0.3">
+            <span class="model-slider__value">0.30</span>
+        </div>
+        <div class="model-slider" id="slider-C">
+            <span class="model-slider__label">C (penalty):</span>
+            <input type="range" class="model-slider__input" min="-1" max="2" step="0.05" value="1">
+            <span class="model-slider__value">10.0</span>
+        </div>
+
+        <!-- Tabs -->
+        <div class="model-tabs">
+            <button class="model-tab-btn model-tab-btn--active" data-tab="overview">Overview</button>
+            <button class="model-tab-btn" data-tab="howto">How It Works</button>
+            <button class="model-tab-btn" data-tab="math">Math</button>
+            <button class="model-tab-btn" data-tab="code">Code</button>
+            <button class="model-tab-btn" data-tab="references">References</button>
+        </div>
+
+        <!-- Tab: Overview -->
+        <div class="model-tab-content model-tab-content--active" id="tab-overview">
+            <div class="model-section">
+                <h2>Overview</h2>
+                <p>
+                    Support Vector Regression (SVR) applies the principles of Support Vector Machines to
+                    regression problems. Instead of minimizing the squared error on all points (like OLS),
+                    SVR defines an <strong>epsilon-insensitive tube</strong> around the fitted function.
+                    Points that fall inside the tube incur zero loss, while points outside the tube are
+                    penalized linearly by their distance from the tube boundary. The model is determined
+                    entirely by a subset of training points called <strong>support vectors</strong> &mdash;
+                    those that lie on or outside the tube boundary.
+                </p>
+
+                <h3>When to Use</h3>
+                <ul>
+                    <li>The relationship between features and target is nonlinear</li>
+                    <li>You want a model that is robust to small noise (points inside the tube are ignored)</li>
+                    <li>The dataset is small to medium in size (SVR scales as O(n&sup2;) to O(n&sup3;))</li>
+                    <li>You need a sparse representation &mdash; the prediction depends only on support vectors</li>
+                    <li>You want explicit control over the prediction tolerance via &epsilon;</li>
+                </ul>
+
+                <h3>Key Characteristics</h3>
+                <ul>
+                    <li><strong>Epsilon tube</strong> &mdash; defines a margin of tolerance around the fit</li>
+                    <li><strong>Sparsity</strong> &mdash; only support vectors contribute to the model</li>
+                    <li><strong>Kernel trick</strong> &mdash; maps data to high-dimensional space without explicit computation</li>
+                    <li><strong>C parameter</strong> &mdash; controls the trade-off between flatness and tolerance of deviations</li>
+                </ul>
+
+                <div class="model-proscons">
+                    <div class="model-pros">
+                        <h4>Pros</h4>
+                        <ul>
+                            <li>Robust to outliers within the epsilon tube</li>
+                            <li>Effective for nonlinear regression via kernel trick</li>
+                            <li>Sparse solution &mdash; depends only on support vectors</li>
+                            <li>Good generalization with proper regularization</li>
+                            <li>Well-founded in statistical learning theory (VC dimension bounds)</li>
+                        </ul>
+                    </div>
+                    <div class="model-cons">
+                        <h4>Cons</h4>
+                        <ul>
+                            <li>Computationally expensive for large datasets (O(n&sup2;)&ndash;O(n&sup3;))</li>
+                            <li>Requires careful tuning of C, &epsilon;, and kernel parameters</li>
+                            <li>Sensitive to feature scaling (always standardize)</li>
+                            <li>Does not produce probabilistic predictions natively</li>
+                            <li>Less interpretable than linear models</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: How It Works -->
+        <div class="model-tab-content" id="tab-howto">
+            <div class="model-section">
+                <h2>How It Works</h2>
+                <p>
+                    SVR finds a function $f(x) = w^T\phi(x) + b$ that has at most $\varepsilon$ deviation
+                    from the observed targets $y_i$, while being as flat as possible. The algorithm proceeds
+                    through several key ideas:
+                </p>
+                <ol style="color:var(--text-secondary);padding-left:20px;margin-bottom:16px">
+                    <li style="margin-bottom:10px">
+                        <strong>Epsilon-insensitive loss:</strong> Instead of penalizing all errors, SVR
+                        uses the $\varepsilon$-insensitive loss function $|y - f(x)|_\varepsilon = \max(0, |y - f(x)| - \varepsilon)$.
+                        This means errors smaller than $\varepsilon$ are completely ignored, creating
+                        a "tube" of tolerance around the fitted function.
+                    </li>
+                    <li style="margin-bottom:10px">
+                        <strong>Slack variables:</strong> For points outside the tube, SVR introduces
+                        slack variables $\xi_i$ and $\xi_i^*$ that measure how far each point exceeds
+                        the tube. The parameter $C$ penalizes these violations &mdash; larger $C$ means
+                        less tolerance for points outside the tube.
+                    </li>
+                    <li style="margin-bottom:10px">
+                        <strong>Optimization:</strong> The primal problem minimizes $\frac{1}{2}\|w\|^2 + C\sum(\xi_i + \xi_i^*)$
+                        subject to the tube constraints. This balances model complexity ($\|w\|^2$) against
+                        fitting accuracy (slack variables).
+                    </li>
+                    <li style="margin-bottom:10px">
+                        <strong>Dual formulation &amp; kernel trick:</strong> By forming the Lagrangian
+                        dual, the optimization depends only on inner products $\langle \phi(x_i), \phi(x_j) \rangle$,
+                        which can be replaced by a kernel function $K(x_i, x_j)$. Common kernels include
+                        RBF (Gaussian), polynomial, and sigmoid.
+                    </li>
+                    <li style="margin-bottom:10px">
+                        <strong>Support vectors:</strong> Points with nonzero dual coefficients ($\alpha_i \neq 0$
+                        or $\alpha_i^* \neq 0$) are the support vectors. They lie exactly on or outside the
+                        tube boundary. All other points have zero weight and do not influence the model.
+                    </li>
+                </ol>
+                <p>
+                    The diagram above shows the fitted SVR curve with its epsilon tube. Toggle
+                    "Show Support Vectors" to see which data points determine the model. Use the
+                    &epsilon; slider to widen or narrow the tube, and observe how the number of support
+                    vectors changes: a wider tube means fewer support vectors and a smoother fit.
+                </p>
+            </div>
+        </div>
+
+        <!-- Tab: Math -->
+        <div class="model-tab-content" id="tab-math">
+            <div class="model-section">
+                <h2>Key Equations</h2>
+
+                <div class="model-math">
+                    <div class="model-math__label">Epsilon-Insensitive Loss</div>
+                    <p>$$|y - f(x)|_\varepsilon = \max(0, \; |y - f(x)| - \varepsilon)$$</p>
+                    <p>This loss function is zero when the prediction is within $\varepsilon$ of the target,
+                    and grows linearly with the distance beyond $\varepsilon$.</p>
+                </div>
+
+                <div class="model-math">
+                    <div class="model-math__label">Primal Formulation</div>
+                    <p>$$\min_{w, b, \xi, \xi^*} \; \frac{1}{2}\|w\|^2 + C \sum_{i=1}^n (\xi_i + \xi_i^*)$$</p>
+                    <p>Subject to:</p>
+                    <p>$$y_i - w^T\phi(x_i) - b \le \varepsilon + \xi_i$$</p>
+                    <p>$$w^T\phi(x_i) + b - y_i \le \varepsilon + \xi_i^*$$</p>
+                    <p>$$\xi_i, \xi_i^* \ge 0$$</p>
+                </div>
+
+                <div class="model-math">
+                    <div class="model-math__label">Dual Formulation</div>
+                    <p>$$\max_{\alpha, \alpha^*} \; -\frac{1}{2}\sum_{i,j}(\alpha_i - \alpha_i^*)(\alpha_j - \alpha_j^*) K(x_i, x_j)$$</p>
+                    <p>$$\quad - \varepsilon \sum_{i}(\alpha_i + \alpha_i^*) + \sum_{i} y_i (\alpha_i - \alpha_i^*)$$</p>
+                    <p>Subject to: $\sum_{i}(\alpha_i - \alpha_i^*) = 0$ and $0 \le \alpha_i, \alpha_i^* \le C$</p>
+                </div>
+
+                <div class="model-math">
+                    <div class="model-math__label">Prediction Function</div>
+                    <p>$$f(x) = \sum_{i=1}^n (\alpha_i - \alpha_i^*) K(x_i, x) + b$$</p>
+                    <p>Only support vectors (where $\alpha_i - \alpha_i^* \neq 0$) contribute to the sum.</p>
+                </div>
+
+                <div class="model-math">
+                    <div class="model-math__label">KKT Conditions</div>
+                    <p>The Karush-Kuhn-Tucker conditions characterize the optimal solution:</p>
+                    <p>$$\alpha_i(\varepsilon + \xi_i - y_i + f(x_i)) = 0$$</p>
+                    <p>$$\alpha_i^*(\varepsilon + \xi_i^* + y_i - f(x_i)) = 0$$</p>
+                    <p>$$(C - \alpha_i)\xi_i = 0, \quad (C - \alpha_i^*)\xi_i^* = 0$$</p>
+                    <p>Points inside the tube have $\alpha_i = \alpha_i^* = 0$. Points on the tube boundary
+                    have $0 < \alpha_i < C$ (or $\alpha_i^*$). Points outside the tube (bounded SVs) have
+                    $\alpha_i = C$ (or $\alpha_i^* = C$).</p>
+                </div>
+
+                <div class="model-math">
+                    <div class="model-math__label">Common Kernel Functions</div>
+                    <p><strong>RBF (Gaussian):</strong> $K(x, x') = \exp\!\big(-\gamma \|x - x'\|^2\big)$</p>
+                    <p><strong>Polynomial:</strong> $K(x, x') = (\gamma\, x^T x' + r)^d$</p>
+                    <p><strong>Linear:</strong> $K(x, x') = x^T x'$</p>
+                    <p><strong>Sigmoid:</strong> $K(x, x') = \tanh(\gamma\, x^T x' + r)$</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: Code -->
+        <div class="model-tab-content" id="tab-code">
+            <div class="model-section">
+                <h2>scikit-learn</h2>
+                <div class="model-code">
+                    <div class="model-code__label">Python</div>
+                    <pre><code>from sklearn.svm import SVR
+from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import mean_squared_error, r2_score
+from sklearn.pipeline import Pipeline
+import numpy as np
+
+# Split data
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2)
+
+# Build pipeline with scaling (critical for SVR)
+pipe = Pipeline([
+    ('scaler', StandardScaler()),
+    ('svr', SVR(kernel='rbf'))
+])
+
+# Grid search over key hyperparameters
+param_grid = {
+    'svr__C': [0.1, 1, 10, 100],
+    'svr__epsilon': [0.01, 0.1, 0.5, 1.0],
+    'svr__gamma': ['scale', 'auto', 0.1, 1.0]
+}
+
+search = GridSearchCV(pipe, param_grid, cv=5, scoring='neg_mean_squared_error')
+search.fit(X_train, y_train)
+
+# Best model
+best = search.best_estimator_
+y_pred = best.predict(X_test)
+
+print(f"Best params:      {search.best_params_}")
+print(f"Support vectors:  {best.named_steps['svr'].n_support_}")
+print(f"R-squared:        {r2_score(y_test, y_pred):.4f}")
+print(f"RMSE:             {np.sqrt(mean_squared_error(y_test, y_pred)):.4f}")</code></pre>
+                </div>
+
+                <h2>Quick Example with RBF Kernel</h2>
+                <div class="model-code">
+                    <div class="model-code__label">Python</div>
+                    <pre><code>import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.svm import SVR
+from sklearn.preprocessing import StandardScaler
+
+# Generate nonlinear data
+np.random.seed(42)
+X = np.sort(6 * np.random.rand(50, 1), axis=0)
+y = np.sin(X).ravel() + 0.3 * np.cos(2 * X).ravel()
+y += 0.3 * np.random.randn(50)
+
+# Scale features
+scaler = StandardScaler()
+X_s = scaler.fit_transform(X)
+
+# Fit SVR with different epsilon values
+X_plot = np.linspace(0, 6, 200).reshape(-1, 1)
+X_plot_s = scaler.transform(X_plot)
+
+for eps in [0.1, 0.5, 1.0]:
+    svr = SVR(kernel='rbf', C=10, epsilon=eps, gamma='scale')
+    svr.fit(X_s, y)
+    y_pred = svr.predict(X_plot_s)
+
+    plt.figure(figsize=(8, 4))
+    plt.scatter(X, y, c='#333', s=20, label='Data')
+    plt.plot(X_plot, y_pred, c='#f0883e', lw=2, label=f'SVR (eps={eps})')
+    plt.fill_between(X_plot.ravel(), y_pred - eps, y_pred + eps,
+                     alpha=0.15, color='#f0883e', label='Epsilon tube')
+
+    # Highlight support vectors
+    sv_idx = svr.support_
+    plt.scatter(X_s[sv_idx], y[sv_idx], s=80, facecolors='none',
+                edgecolors='#e3b341', lw=2, label=f'SVs ({len(sv_idx)})')
+
+    plt.title(f'SVR (eps={eps}, C=10, {len(sv_idx)} SVs)')
+    plt.legend()
+    plt.tight_layout()
+    plt.show()</code></pre>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: References -->
+        <div class="model-tab-content" id="tab-references">
+            <div class="model-section">
+                <h2>Key References</h2>
+                <ul>
+                    <li>Vapnik, V. N. (1995). <em>The Nature of Statistical Learning Theory</em>. Springer-Verlag.</li>
+                    <li>Drucker, H., Burges, C. J. C., Kaufman, L., Smola, A. J., &amp; Vapnik, V. (1997). "Support Vector Regression Machines." <em>Advances in Neural Information Processing Systems</em>, 9.</li>
+                    <li>Smola, A. J. &amp; Sch&ouml;lkopf, B. (2004). "A Tutorial on Support Vector Regression." <em>Statistics and Computing</em>, 14(3), 199&ndash;222.</li>
+                    <li>Hastie, Tibshirani &amp; Friedman. <em>The Elements of Statistical Learning</em>, 2nd ed., Chapter 12.</li>
+                    <li>Sch&ouml;lkopf, B. &amp; Smola, A. J. (2002). <em>Learning with Kernels</em>. MIT Press.</li>
+                </ul>
+
+                <h3>Related Models</h3>
+                <div class="model-related">
+                    <a href="../kernel-ridge/" class="model-related__link">Kernel Ridge Regression</a>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Scripts -->
+    <script src="js/data.js"></script>
+    <script src="../../js/shared-diagram.js"></script>
+
+    <script>
+    (function () {
+        // Theme from localStorage
+        var t = localStorage.getItem('mlzoo_theme');
+        if (t) document.documentElement.setAttribute('data-theme', t);
+
+        // Tab switching
+        document.querySelectorAll('.model-tab-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                document.querySelectorAll('.model-tab-btn').forEach(function (b) {
+                    b.classList.remove('model-tab-btn--active');
+                });
+                document.querySelectorAll('.model-tab-content').forEach(function (c) {
+                    c.classList.remove('model-tab-content--active');
+                });
+                btn.classList.add('model-tab-btn--active');
+                var tab = document.getElementById('tab-' + btn.getAttribute('data-tab'));
+                if (tab) tab.classList.add('model-tab-content--active');
+            });
+        });
+
+        // KaTeX auto-render
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof renderMathInElement !== 'undefined') {
+                renderMathInElement(document.body, {
+                    delimiters: [
+                        { left: '$$', right: '$$', display: true },
+                        { left: '$', right: '$', display: false }
+                    ]
+                });
+            }
+        });
+
+        // Init diagram
+        var data = window.MLZoo.modelData;
+        MLZoo.diagram.init('#diagram-container', data.config);
+        MLZoo.diagram.drawPoints(data.points);
+        MLZoo.diagram.drawCurve(data.fit.curve);
+        MLZoo.diagram.drawEpsilonTube(data.fit.tubeUpper, data.fit.tubeLower);
+
+        // Stats display helper
+        var statsEl = document.getElementById('diagram-stats');
+        function updateStats(fit, eps, C) {
+            if (!statsEl) return;
+            statsEl.innerHTML =
+                'SVR (RBF) &nbsp;|&nbsp; &epsilon; = ' + eps.toFixed(2) +
+                ' &nbsp;|&nbsp; C = ' + C.toFixed(1) +
+                ' &nbsp;|&nbsp; Support Vectors: ' + fit.numSV +
+                ' &nbsp;|&nbsp; RMSE = ' + fit.rmse +
+                ' &nbsp;|&nbsp; n = ' + data.points.length;
+        }
+        updateStats(data.fit, data.params.epsilon, data.params.C);
+
+        // State
+        var showSV = false;
+        var showResiduals = false;
+        var currentFit = data.fit;
+
+        // Redraw function
+        function redraw(eps, C) {
+            currentFit = data.computeSVR(eps, C, data.params.gamma);
+            data.fit = currentFit;
+
+            // Clear dynamic elements
+            var g = MLZoo.diagram.getGroup();
+            g.selectAll('.fit-curve').remove();
+            g.selectAll('.epsilon-tube').remove();
+            g.selectAll('.support-vector').remove();
+            g.selectAll('.residual-line').remove();
+
+            // Redraw curve and tube (no animation for snappy response)
+            var scales = MLZoo.diagram.getScales();
+            var lineGen = d3.line()
+                .x(function (d) { return scales.x(d.x); })
+                .y(function (d) { return scales.y(d.y); })
+                .curve(d3.curveBasis);
+
+            // Epsilon tube fill
+            var areaGen = d3.area()
+                .x(function (d, i) { return scales.x(currentFit.tubeUpper[i].x); })
+                .y0(function (d, i) { return scales.y(currentFit.tubeLower[i].y); })
+                .y1(function (d) { return scales.y(d.y); })
+                .curve(d3.curveBasis);
+
+            g.append('path')
+                .attr('class', 'epsilon-tube')
+                .attr('d', areaGen(currentFit.tubeUpper))
+                .attr('fill', '#f0883e')
+                .attr('opacity', 0.10);
+
+            // Tube boundary lines
+            g.append('path')
+                .attr('class', 'epsilon-tube')
+                .attr('d', lineGen(currentFit.tubeUpper))
+                .attr('fill', 'none')
+                .attr('stroke', '#f0883e')
+                .attr('stroke-width', 1.2)
+                .attr('stroke-dasharray', '5 3')
+                .attr('opacity', 0.5);
+
+            g.append('path')
+                .attr('class', 'epsilon-tube')
+                .attr('d', lineGen(currentFit.tubeLower))
+                .attr('fill', 'none')
+                .attr('stroke', '#f0883e')
+                .attr('stroke-width', 1.2)
+                .attr('stroke-dasharray', '5 3')
+                .attr('opacity', 0.5);
+
+            // Fitted curve
+            g.append('path')
+                .attr('class', 'fit-curve')
+                .attr('d', lineGen(currentFit.curve))
+                .attr('fill', 'none')
+                .attr('stroke', '#f0883e')
+                .attr('stroke-width', 2.5)
+                .attr('opacity', 0.9);
+
+            // Redraw support vectors if visible
+            if (showSV) {
+                MLZoo.diagram.drawSupportVectors(data.points, currentFit.svIndices);
+            }
+
+            // Redraw residuals if visible
+            if (showResiduals) {
+                MLZoo.diagram.drawResiduals(data.points, function (x) {
+                    return currentFit.predict(x);
+                });
+            }
+
+            updateStats(currentFit, eps, C);
+        }
+
+        // Epsilon slider
+        var epsInput = document.querySelector('#slider-epsilon .model-slider__input');
+        var epsValue = document.querySelector('#slider-epsilon .model-slider__value');
+        epsInput.addEventListener('input', function () {
+            var eps = parseFloat(this.value);
+            epsValue.textContent = eps.toFixed(2);
+            data.params.epsilon = eps;
+            redraw(eps, data.params.C);
+        });
+
+        // C slider (log scale: slider value is log10(C))
+        var cInput = document.querySelector('#slider-C .model-slider__input');
+        var cValue = document.querySelector('#slider-C .model-slider__value');
+        cInput.addEventListener('input', function () {
+            var logC = parseFloat(this.value);
+            var C = Math.pow(10, logC);
+            cValue.textContent = C.toFixed(1);
+            data.params.C = C;
+            redraw(data.params.epsilon, C);
+        });
+
+        // Toggle support vectors
+        document.getElementById('btn-toggle-sv').addEventListener('click', function () {
+            showSV = !showSV;
+            this.textContent = showSV ? 'Hide Support Vectors' : 'Show Support Vectors';
+            if (showSV) {
+                MLZoo.diagram.drawSupportVectors(data.points, currentFit.svIndices);
+            } else {
+                d3.selectAll('.support-vector').remove();
+            }
+        });
+
+        // Toggle residuals
+        document.getElementById('btn-toggle-residuals').addEventListener('click', function () {
+            showResiduals = !showResiduals;
+            this.textContent = showResiduals ? 'Hide Residuals' : 'Show Residuals';
+            if (showResiduals) {
+                MLZoo.diagram.drawResiduals(data.points, function (x) {
+                    return currentFit.predict(x);
+                });
+            } else {
+                d3.selectAll('.residual-line').remove();
+            }
+        });
+    })();
+    </script>
+</body>
+</html>

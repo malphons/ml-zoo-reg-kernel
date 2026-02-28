@@ -1,0 +1,40 @@
+{
+    "schema_version": "1.0",
+    "repo_id": "ml-zoo-reg-kernel",
+    "task": "regression",
+    "subcategory": "kernel",
+    "label": "Kernel Regression",
+    "color_accent": "#f0883e",
+    "models": [
+        {
+            "id": "svr",
+            "name": "Support Vector Regression",
+            "short_description": "Fits a tube of width epsilon around the data, penalizing only predictions outside the tube using support vectors.",
+            "task": "regression",
+            "subcategory": "kernel",
+            "tags": ["kernel", "support-vectors", "epsilon-tube", "margin"],
+            "year_introduced": 1997,
+            "key_paper": "Drucker et al. (1997); Vapnik (1995)",
+            "complexity": "intermediate",
+            "color_accent": "#f0883e",
+            "use_cases": ["nonlinear regression", "robust prediction", "small-medium datasets"],
+            "sklearn_class": "sklearn.svm.SVR",
+            "related_models": ["kernel-ridge", "ols", "gp-reg"]
+        },
+        {
+            "id": "kernel-ridge",
+            "name": "Kernel Ridge Regression",
+            "short_description": "Combines Ridge regression with the kernel trick, fitting nonlinear functions in a reproducing kernel Hilbert space.",
+            "task": "regression",
+            "subcategory": "kernel",
+            "tags": ["kernel", "regularization", "RKHS", "dual-form"],
+            "year_introduced": 2000,
+            "key_paper": "Saunders et al. (1998); Vovk (2001)",
+            "complexity": "intermediate",
+            "color_accent": "#f0883e",
+            "use_cases": ["nonlinear regression", "kernel methods", "interpolation"],
+            "sklearn_class": "sklearn.kernel_ridge.KernelRidge",
+            "related_models": ["svr", "ridge", "gp-reg"]
+        }
+    ]
+}

@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kernel Ridge Regression — ML Zoo</title>
+    <meta name="description" content="Interactive deep-dive into Kernel Ridge Regression with fitted curve, confidence band, and parameter sliders.">
+
+    <style>
+        :root {
+            --bg-primary:#0d1117;--bg-secondary:#161b22;--bg-card:#1c2128;
+            --bg-card-hover:#272d36;--bg-input:#21262d;
+            --text-primary:#e6edf3;--text-secondary:#8b949e;--text-muted:#6e7681;
+            --text-link:#58a6ff;--border-default:#30363d;--border-muted:#21262d;
+            --radius-sm:6px;--radius-md:10px;--transition:.2s ease;
+        }
+        :root[data-theme="light"] {
+            --bg-primary:#ffffff;--bg-secondary:#f6f8fa;--bg-card:#ffffff;
+            --bg-card-hover:#f3f4f6;--bg-input:#f6f8fa;
+            --text-primary:#1f2328;--text-secondary:#656d76;--text-muted:#8b949e;
+            --text-link:#0969da;--border-default:#d0d7de;--border-muted:#d8dee4;
+        }
+        *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+        body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+             color:var(--text-primary);background:var(--bg-primary);-webkit-font-smoothing:antialiased;
+             line-height:1.6}
+    </style>
+    <link rel="stylesheet" href="../../css/model.css">
+
+    <!-- KaTeX -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+    <!-- D3.js -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+    <div class="model-page">
+
+        <!-- Navigation -->
+        <nav class="model-nav">
+            <a href="../../../../" class="model-nav__back">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M19 12H5M12 19l-7-7 7-7"/>
+                </svg>
+                Back to ML Zoo
+            </a>
+        </nav>
+
+        <!-- Hero -->
+        <section class="model-hero">
+            <h1 class="model-hero__title">Kernel Ridge Regression</h1>
+            <div class="model-hero__meta">
+                <span class="model-hero__badge" style="background:#f0883e;color:#fff">Regression</span>
+                <span class="model-hero__badge" style="background:rgba(240,136,62,.15);color:#f0883e">Kernel</span>
+                <span class="model-hero__year">Est. 2000</span>
+            </div>
+            <p class="model-hero__desc">
+                Combines Ridge regression with the kernel trick to fit nonlinear functions in a reproducing
+                kernel Hilbert space. Offers closed-form solution with L2 regularization in the dual.
+            </p>
+        </section>
+
+        <!-- Interactive Diagram -->
+        <div class="model-diagram">
+            <div class="model-diagram__controls">
+                <button class="model-diagram__btn" id="btn-toggle-band">Show Confidence Band</button>
+                <button class="model-diagram__btn" id="btn-toggle-residuals">Show Residuals</button>
+                <button class="model-diagram__btn" onclick="MLZoo.diagram.resetZoom()">Reset View</button>
+            </div>
+            <div id="diagram-container"></div>
+            <div id="diagram-stats" style="padding:8px 0 0;font-size:.78rem;color:var(--text-muted)"></div>
+        </div>
+
+        <!-- Sliders -->
+        <div class="model-slider" id="slider-alpha">
+            <span class="model-slider__label">&alpha; (regularization):</span>
+            <input type="range" class="model-slider__input" min="-2" max="1" step="0.05" value="-1">
+            <span class="model-slider__value">0.10</span>
+        </div>
+        <div class="model-slider" id="slider-gamma">
+            <span class="model-slider__label">&gamma; (RBF width):</span>
+            <input type="range" class="model-slider__input" min="0.1" max="5" step="0.1" value="1.5">
+            <span class="model-slider__value">1.50</span>
+        </div>
+
+        <!-- Tabs -->
+        <div class="model-tabs">
+            <button class="model-tab-btn model-tab-btn--active" data-tab="overview">Overview</button>
+            <button class="model-tab-btn" data-tab="howto">How It Works</button>
+            <button class="model-tab-btn" data-tab="math">Math</button>
+            <button class="model-tab-btn" data-tab="code">Code</button>
+            <button class="model-tab-btn" data-tab="references">References</button>
+        </div>
+
+        <!-- Tab: Overview -->
+        <div class="model-tab-content model-tab-content--active" id="tab-overview">
+            <div class="model-section">
+                <h2>Overview</h2>
+                <p>
+                    Kernel Ridge Regression (KRR) extends ordinary Ridge regression by applying the
+                    <strong>kernel trick</strong>. Instead of fitting a linear function in the original
+                    feature space, KRR implicitly maps the data into a high-dimensional (possibly infinite)
+                    <strong>reproducing kernel Hilbert space (RKHS)</strong> and fits a linear function
+                    there. The result is a powerful nonlinear regression method with a closed-form solution
+                    and well-understood regularization properties.
+                </p>
+                <p>
+                    KRR can be seen as a non-probabilistic counterpart to Gaussian Process Regression.
+                    Both produce identical mean predictions when using the same kernel and regularization,
+                    but KRR does not provide uncertainty estimates natively (the confidence band shown in
+                    the diagram is an approximation based on residual variance and distance to training data).
+                </p>
+
+                <h3>When to Use</h3>
+                <ul>
+                    <li>The relationship between features and target is nonlinear</li>
+                    <li>The dataset is small to medium in size (KRR requires O(n&sup3;) for training)</li>
+                    <li>You want a closed-form, deterministic solution (no iterative optimization)</li>
+                    <li>You prefer kernel methods over feature engineering</li>
+                    <li>You want comparable performance to Gaussian Processes without Bayesian overhead</li>
+                </ul>
+
+                <h3>Key Characteristics</h3>
+                <ul>
+                    <li><strong>Kernelized Ridge</strong> &mdash; solves Ridge regression in the dual (kernel) space</li>
+                    <li><strong>Closed-form solution</strong> &mdash; $\alpha = (K + \lambda I)^{-1}y$</li>
+                    <li><strong>Non-sparse</strong> &mdash; all training points contribute to predictions (unlike SVR)</li>
+                    <li><strong>Regularization</strong> &mdash; $\alpha$ (or $\lambda$) controls smoothness</li>
+                </ul>
+
+                <div class="model-proscons">
+                    <div class="model-pros">
+                        <h4>Pros</h4>
+                        <ul>
+                            <li>Closed-form solution &mdash; no iterative optimization needed</li>
+                            <li>Handles nonlinear relationships via the kernel trick</li>
+                            <li>Well-regularized with predictable behavior as &alpha; changes</li>
+                            <li>Equivalent to GP mean prediction &mdash; well-founded theory</li>
+                            <li>Simple implementation with reliable numerical properties</li>
+                        </ul>
+                    </div>
+                    <div class="model-cons">
+                        <h4>Cons</h4>
+                        <ul>
+                            <li>O(n&sup3;) training cost for matrix inversion &mdash; does not scale</li>
+                            <li>O(n) prediction cost per test point (all training points contribute)</li>
+                            <li>No built-in uncertainty quantification (use GP for that)</li>
+                            <li>Non-sparse solution &mdash; stores all training points</li>
+                            <li>Requires choosing kernel and tuning kernel parameters</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: How It Works -->
+        <div class="model-tab-content" id="tab-howto">
+            <div class="model-section">
+                <h2>How It Works</h2>
+                <p>
+                    Kernel Ridge Regression arrives at its solution through a beautiful interplay between
+                    the primal (feature space) and dual (kernel space) formulations of Ridge regression:
+                </p>
+                <ol style="color:var(--text-secondary);padding-left:20px;margin-bottom:16px">
+                    <li style="margin-bottom:10px">
+                        <strong>Start with Ridge in feature space:</strong> Ridge regression minimizes
+                        $\|y - \Phi w\|^2 + \alpha \|w\|^2$ where $\Phi$ is the feature matrix obtained by
+                        applying a feature map $\phi(\cdot)$ to each input. The solution is
+                        $w = (\Phi^T\Phi + \alpha I)^{-1}\Phi^T y$.
+                    </li>
+                    <li style="margin-bottom:10px">
+                        <strong>Switch to the dual via the representer theorem:</strong> The representer theorem
+                        guarantees that the optimal $w$ lies in the span of the training data:
+                        $w = \sum_{i=1}^n c_i \phi(x_i) = \Phi^T c$. Substituting back and simplifying yields
+                        the dual problem: $c = (K + \alpha I)^{-1} y$ where $K_{ij} = \phi(x_i)^T\phi(x_j) = K(x_i, x_j)$.
+                    </li>
+                    <li style="margin-bottom:10px">
+                        <strong>Apply the kernel trick:</strong> We never need to compute $\phi(x)$ explicitly.
+                        We only need the kernel function $K(x_i, x_j)$, which computes inner products in the
+                        (possibly infinite-dimensional) feature space directly. For the RBF kernel,
+                        $K(x, x') = \exp(-\gamma\|x - x'\|^2)$, the implicit feature space is infinite-dimensional.
+                    </li>
+                    <li style="margin-bottom:10px">
+                        <strong>Predict:</strong> For a new input $x_*$, the prediction is
+                        $f(x_*) = \sum_{i=1}^n c_i K(x_i, x_*)  = k_*^T (K + \alpha I)^{-1} y$ where
+                        $k_* = [K(x_1, x_*), \ldots, K(x_n, x_*)]^T$.
+                    </li>
+                    <li style="margin-bottom:10px">
+                        <strong>Regularization controls smoothness:</strong> Small $\alpha$ allows the function
+                        to interpolate the data closely (potentially overfitting). Large $\alpha$ forces a
+                        smoother fit that may underfit. The $\gamma$ parameter of the RBF kernel controls
+                        how "local" the kernel is: large $\gamma$ makes each training point influence only
+                        its immediate neighborhood, while small $\gamma$ creates smoother, more global effects.
+                    </li>
+                </ol>
+                <p>
+                    Use the sliders above to experiment: increase $\alpha$ to see the curve become smoother,
+                    or increase $\gamma$ to see the fit become more local and wiggly. Toggle the confidence
+                    band to see regions of higher uncertainty (farther from training data).
+                </p>
+            </div>
+        </div>
+
+        <!-- Tab: Math -->
+        <div class="model-tab-content" id="tab-math">
+            <div class="model-section">
+                <h2>Key Equations</h2>
+
+                <div class="model-math">
+                    <div class="model-math__label">Primal Problem (Feature Space)</div>
+                    <p>$$\min_w \; \|y - \Phi w\|^2 + \alpha \|w\|^2$$</p>
+                    <p>where $\Phi$ is the $n \times d$ feature matrix with rows $\phi(x_i)^T$.</p>
+                </div>
+
+                <div class="model-math">
+                    <div class="model-math__label">Kernel Matrix</div>
+                    <p>$$K_{ij} = K(x_i, x_j) = \langle \phi(x_i), \phi(x_j) \rangle_{\mathcal{H}}$$</p>
+                    <p>The $n \times n$ kernel (Gram) matrix encodes all pairwise similarities. For the RBF kernel:</p>
+                    <p>$$K(x, x') = \exp\!\big(-\gamma \|x - x'\|^2\big)$$</p>
+                </div>
+
+                <div class="model-math">
+                    <div class="model-math__label">Dual Solution</div>
+                    <p>$$c = (K + \alpha I_n)^{-1} y$$</p>
+                    <p>The coefficient vector $c \in \mathbb{R}^n$ gives the weight of each training point
+                    in the prediction. All $n$ points generally have nonzero weight (non-sparse).</p>
+                </div>
+
+                <div class="model-math">
+                    <div class="model-math__label">Prediction</div>
+                    <p>$$f(x_*) = k_*^T c = k_*^T (K + \alpha I)^{-1} y$$</p>
+                    <p>where $k_* = [K(x_1, x_*), \ldots, K(x_n, x_*)]^T$ is the kernel vector between the
+                    test point and all training points.</p>
+                </div>
+
+                <div class="model-math">
+                    <div class="model-math__label">Representer Theorem</div>
+                    <p>For any regularized empirical risk minimization problem of the form
+                    $\min_f \sum_{i=1}^n L(y_i, f(x_i)) + \alpha \|f\|_{\mathcal{H}}^2$
+                    where $f$ lies in an RKHS $\mathcal{H}$, the optimal solution has the representation:</p>
+                    <p>$$f^*(x) = \sum_{i=1}^n c_i K(x_i, x)$$</p>
+                    <p>This fundamental result justifies the kernel approach: we only need to search over
+                    functions of this finite form, even though the RKHS may be infinite-dimensional.</p>
+                </div>
+
+                <div class="model-math">
+                    <div class="model-math__label">Connection to Gaussian Processes</div>
+                    <p>If we define a Gaussian Process prior $f \sim \mathcal{GP}(0, K)$ with noise
+                    variance $\sigma_n^2$, then the GP posterior mean prediction is:</p>
+                    <p>$$\bar{f}(x_*) = k_*^T (K + \sigma_n^2 I)^{-1} y$$</p>
+                    <p>This is identical to KRR with $\alpha = \sigma_n^2$. The GP additionally provides
+                    a posterior variance (uncertainty), while KRR gives only the point prediction.</p>
+                </div>
+
+                <div class="model-math">
+                    <div class="model-math__label">RKHS Norm and Smoothness</div>
+                    <p>The regularizer $\|f\|_{\mathcal{H}}^2 = c^T K c$ measures the complexity of
+                    the function in the RKHS. For the RBF kernel, functions with small RKHS norm
+                    are smooth; the regularization parameter $\alpha$ controls how much we penalize
+                    non-smoothness, trading off fidelity to data against function complexity.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: Code -->
+        <div class="model-tab-content" id="tab-code">
+            <div class="model-section">
+                <h2>scikit-learn</h2>
+                <div class="model-code">
+                    <div class="model-code__label">Python</div>
+                    <pre><code>from sklearn.kernel_ridge import KernelRidge
+from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import mean_squared_error, r2_score
+import numpy as np
+
+# Split data
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2)
+
+# Scale features
+scaler = StandardScaler()
+X_train_s = scaler.fit_transform(X_train)
+X_test_s = scaler.transform(X_test)
+
+# Grid search over alpha and gamma
+param_grid = {
+    'alpha': [0.01, 0.1, 1.0, 10.0],
+    'gamma': [0.1, 0.5, 1.0, 2.0, 5.0],
+    'kernel': ['rbf']
+}
+
+model = GridSearchCV(
+    KernelRidge(),
+    param_grid,
+    cv=5,
+    scoring='neg_mean_squared_error'
+)
+model.fit(X_train_s, y_train)
+
+# Best model
+best = model.best_estimator_
+y_pred = best.predict(X_test_s)
+
+print(f"Best params:  {model.best_params_}")
+print(f"R-squared:    {r2_score(y_test, y_pred):.4f}")
+print(f"RMSE:         {np.sqrt(mean_squared_error(y_test, y_pred)):.4f}")</code></pre>
+                </div>
+
+                <h2>From Scratch (NumPy)</h2>
+                <div class="model-code">
+                    <div class="model-code__label">Python</div>
+                    <pre><code>import numpy as np
+
+def rbf_kernel(X1, X2, gamma=1.0):
+    """Compute RBF (Gaussian) kernel matrix."""
+    sq_dists = (
+        np.sum(X1**2, axis=1, keepdims=True)
+        + np.sum(X2**2, axis=1, keepdims=True).T
+        - 2 * X1 @ X2.T
+    )
+    return np.exp(-gamma * sq_dists)
+
+def kernel_ridge_fit(X, y, alpha=0.1, gamma=1.0):
+    """Fit Kernel Ridge Regression: c = (K + alpha*I)^{-1} y"""
+    K = rbf_kernel(X, X, gamma)
+    n = K.shape[0]
+    c = np.linalg.solve(K + alpha * np.eye(n), y)
+    return c
+
+def kernel_ridge_predict(X_train, X_test, c, gamma=1.0):
+    """Predict: f(x*) = k*^T c"""
+    K_star = rbf_kernel(X_test, X_train, gamma)
+    return K_star @ c
+
+# Usage
+c = kernel_ridge_fit(X_train, y_train, alpha=0.1, gamma=1.5)
+y_pred = kernel_ridge_predict(X_train, X_test, c, gamma=1.5)
+r2 = 1 - np.sum((y_test - y_pred)**2) / np.sum((y_test - y_test.mean())**2)
+print(f"R-squared: {r2:.4f}")</code></pre>
+                </div>
+
+                <h2>Comparison: KRR vs SVR</h2>
+                <div class="model-code">
+                    <div class="model-code__label">Python</div>
+                    <pre><code>from sklearn.kernel_ridge import KernelRidge
+from sklearn.svm import SVR
+import numpy as np
+import time
+
+# Both use the same kernel, but differ in loss function
+krr = KernelRidge(kernel='rbf', alpha=0.1, gamma=1.0)
+svr = SVR(kernel='rbf', C=10, epsilon=0.1, gamma=1.0)
+
+# Time comparison
+t0 = time.time()
+krr.fit(X_train, y_train)
+t_krr = time.time() - t0
+
+t0 = time.time()
+svr.fit(X_train, y_train)
+t_svr = time.time() - t0
+
+y_krr = krr.predict(X_test)
+y_svr = svr.predict(X_test)
+
+print(f"KRR: R2={r2_score(y_test, y_krr):.4f}, time={t_krr:.3f}s")
+print(f"SVR: R2={r2_score(y_test, y_svr):.4f}, time={t_svr:.3f}s")
+# KRR is typically faster to fit (closed-form) but slower at prediction
+# SVR is slower to fit (QP solver) but faster at prediction (sparse)</code></pre>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: References -->
+        <div class="model-tab-content" id="tab-references">
+            <div class="model-section">
+                <h2>Key References</h2>
+                <ul>
+                    <li>Saunders, C., Gammerman, A., &amp; Vovk, V. (1998). "Ridge Regression Learning Algorithm in Dual Variables." <em>Proceedings of the 15th International Conference on Machine Learning</em>, 515&ndash;521.</li>
+                    <li>Vovk, V. (2001). "Kernel Ridge Regression." <em>Empirical Inference</em>, Springer, 105&ndash;116.</li>
+                    <li>Sch&ouml;lkopf, B. &amp; Smola, A. J. (2002). <em>Learning with Kernels: Support Vector Machines, Regularization, Optimization, and Beyond</em>. MIT Press.</li>
+                    <li>Rasmussen, C. E. &amp; Williams, C. K. I. (2006). <em>Gaussian Processes for Machine Learning</em>. MIT Press. (Chapter 2 discusses the KRR&ndash;GP connection.)</li>
+                    <li>Hastie, Tibshirani &amp; Friedman. <em>The Elements of Statistical Learning</em>, 2nd ed., Chapters 5.8 &amp; 12.</li>
+                    <li>Murphy, K. P. (2012). <em>Machine Learning: A Probabilistic Perspective</em>, Chapter 14.</li>
+                </ul>
+
+                <h3>Related Models</h3>
+                <div class="model-related">
+                    <a href="../svr/" class="model-related__link">Support Vector Regression</a>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Scripts -->
+    <script src="js/data.js"></script>
+    <script src="../../js/shared-diagram.js"></script>
+
+    <script>
+    (function () {
+        // Theme from localStorage
+        var t = localStorage.getItem('mlzoo_theme');
+        if (t) document.documentElement.setAttribute('data-theme', t);
+
+        // Tab switching
+        document.querySelectorAll('.model-tab-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                document.querySelectorAll('.model-tab-btn').forEach(function (b) {
+                    b.classList.remove('model-tab-btn--active');
+                });
+                document.querySelectorAll('.model-tab-content').forEach(function (c) {
+                    c.classList.remove('model-tab-content--active');
+                });
+                btn.classList.add('model-tab-btn--active');
+                var tab = document.getElementById('tab-' + btn.getAttribute('data-tab'));
+                if (tab) tab.classList.add('model-tab-content--active');
+            });
+        });
+
+        // KaTeX auto-render
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof renderMathInElement !== 'undefined') {
+                renderMathInElement(document.body, {
+                    delimiters: [
+                        { left: '$$', right: '$$', display: true },
+                        { left: '$', right: '$', display: false }
+                    ]
+                });
+            }
+        });
+
+        // Init diagram
+        var data = window.MLZoo.modelData;
+        MLZoo.diagram.init('#diagram-container', data.config);
+        MLZoo.diagram.drawPoints(data.points);
+        MLZoo.diagram.drawCurve(data.fit.curve);
+
+        // Stats display helper
+        var statsEl = document.getElementById('diagram-stats');
+        function updateStats(fit, alpha, gamma) {
+            if (!statsEl) return;
+            statsEl.innerHTML =
+                'KRR (RBF) &nbsp;|&nbsp; &alpha; = ' + alpha.toFixed(2) +
+                ' &nbsp;|&nbsp; &gamma; = ' + gamma.toFixed(2) +
+                ' &nbsp;|&nbsp; R&sup2; = ' + fit.rSquared +
+                ' &nbsp;|&nbsp; RMSE = ' + fit.rmse +
+                ' &nbsp;|&nbsp; n = ' + data.points.length;
+        }
+        updateStats(data.fit, data.params.alpha, data.params.gamma);
+
+        // State
+        var showBand = false;
+        var showResiduals = false;
+        var currentFit = data.fit;
+
+        // Redraw function
+        function redraw(alpha, gamma) {
+            currentFit = data.computeKRR(alpha, gamma);
+            data.fit = currentFit;
+
+            // Clear dynamic elements
+            var g = MLZoo.diagram.getGroup();
+            g.selectAll('.fit-curve').remove();
+            g.selectAll('.confidence-band').remove();
+            g.selectAll('.residual-line').remove();
+
+            // Redraw curve (no animation for snappy interactive feel)
+            var scales = MLZoo.diagram.getScales();
+            var lineGen = d3.line()
+                .x(function (d) { return scales.x(d.x); })
+                .y(function (d) { return scales.y(d.y); })
+                .curve(d3.curveBasis);
+
+            g.append('path')
+                .attr('class', 'fit-curve')
+                .attr('d', lineGen(currentFit.curve))
+                .attr('fill', 'none')
+                .attr('stroke', '#f0883e')
+                .attr('stroke-width', 2.5)
+                .attr('opacity', 0.9);
+
+            // Redraw band if visible
+            if (showBand) {
+                var areaGen = d3.area()
+                    .x(function (d, i) { return scales.x(currentFit.bandUpper[i].x); })
+                    .y0(function (d, i) { return scales.y(currentFit.bandLower[i].y); })
+                    .y1(function (d) { return scales.y(d.y); })
+                    .curve(d3.curveBasis);
+
+                g.append('path')
+                    .attr('class', 'confidence-band')
+                    .attr('d', areaGen(currentFit.bandUpper))
+                    .attr('fill', '#f0883e')
+                    .attr('opacity', 0.12);
+            }
+
+            // Redraw residuals if visible
+            if (showResiduals) {
+                MLZoo.diagram.drawResiduals(data.points, function (x) {
+                    return currentFit.predict(x);
+                });
+            }
+
+            updateStats(currentFit, alpha, gamma);
+        }
+
+        // Alpha slider (log scale: slider value is log10(alpha))
+        var alphaInput = document.querySelector('#slider-alpha .model-slider__input');
+        var alphaValue = document.querySelector('#slider-alpha .model-slider__value');
+        alphaInput.addEventListener('input', function () {
+            var logAlpha = parseFloat(this.value);
+            var alpha = Math.pow(10, logAlpha);
+            alphaValue.textContent = alpha.toFixed(2);
+            data.params.alpha = alpha;
+            redraw(alpha, data.params.gamma);
+        });
+
+        // Gamma slider (linear scale)
+        var gammaInput = document.querySelector('#slider-gamma .model-slider__input');
+        var gammaValue = document.querySelector('#slider-gamma .model-slider__value');
+        gammaInput.addEventListener('input', function () {
+            var gamma = parseFloat(this.value);
+            gammaValue.textContent = gamma.toFixed(2);
+            data.params.gamma = gamma;
+            redraw(data.params.alpha, gamma);
+        });
+
+        // Toggle confidence band
+        document.getElementById('btn-toggle-band').addEventListener('click', function () {
+            showBand = !showBand;
+            this.textContent = showBand ? 'Hide Confidence Band' : 'Show Confidence Band';
+            if (showBand) {
+                MLZoo.diagram.drawBand(currentFit.bandUpper, currentFit.bandLower);
+            } else {
+                d3.selectAll('.confidence-band').remove();
+            }
+        });
+
+        // Toggle residuals
+        document.getElementById('btn-toggle-residuals').addEventListener('click', function () {
+            showResiduals = !showResiduals;
+            this.textContent = showResiduals ? 'Hide Residuals' : 'Show Residuals';
+            if (showResiduals) {
+                MLZoo.diagram.drawResiduals(data.points, function (x) {
+                    return currentFit.predict(x);
+                });
+            } else {
+                d3.selectAll('.residual-line').remove();
+            }
+        });
+    })();
+    </script>
+</body>
+</html>
